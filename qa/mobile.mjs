@@ -1,13 +1,16 @@
 // Run with Playwright and Google Chrome. Records only go into a fresh, isolated browser context.
-import {chromium} from 'playwright'
+import {chromium,webkit,devices} from 'playwright'
 import assert from 'node:assert/strict'
-import {cards,question,reading} from '../engine.js'
+import {cards,question} from '../engine.js'
+import {lessonFor,lookup} from '../lab-content.js'
 const url=process.argv[2]||'http://127.0.0.1:8743/'
-const b=await chromium.launch({channel:'chrome',headless:true})
+const isWebKit=process.env.WEBKIT==='1'
+const b=isWebKit?await webkit.launch():await chromium.launch({channel:'chrome',headless:true})
 const errors=[]
 try {
-  const p=await b.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,timezoneId:'Asia/Shanghai',locale:'zh-CN'})
-  p.setDefaultTimeout(6000)
+  const p=await b.newPage({...(isWebKit?devices['iPhone 13']:{}),viewport:{width:390,height:844},isMobile:true,hasTouch:true,timezoneId:'Asia/Shanghai',locale:'zh-CN'})
+  p.setDefaultTimeout(30000)
+  p.setDefaultNavigationTimeout(90000)
   p.on('pageerror',e=>errors.push(e.message))
   p.on('response',r=>{if(r.status()>=400)errors.push(r.status()+' '+r.url())})
   await p.clock.setFixedTime(new Date('2026-12-05T04:00:00Z'))
@@ -36,18 +39,54 @@ try {
     await tap('step');assert.equal(await sel('.note p').textContent(),cards[0].rev[v]+'。')
   }
   await snap('reverse')
-  await tap('step');await tap('step')
-  await sel('#reason[open]').waitFor()
+  await tap('step')
+  await sel('.lab-head').waitFor()
+  assert.equal(await sel('.lab-scene').count(),4)
+  assert.equal(await sel('.lab-group dd').count(),11)
+  assert.equal(await sel('.lab-case').count(),4)
+  assert.equal(await sel('.lab details[open]').count(),0)
+  const before=await state()
+  const trigger=async locator=>{
+    await locator.evaluate(el=>el.scrollIntoView({block:'center'}))
+    await locator.tap()
+  }
+  const face=async k=>sel('[data-lab=side]').nth(k).tap()
+  const tapLab=async (kind,index)=>trigger(sel('[data-lab='+kind+']').nth(index))
+  const query=sel('.lab-advanced')
+  await trigger(sel('.lab-scene summary').nth(1))
+  await face(1)
+  assert.ok((await sel('.lab-scene[open]').innerText()).includes(lessonFor(0,1).scenes[1].inference))
+  await sel('.lab-art').tap()
+  assert.ok(await sel('dialog .rotate').count())
+  await tap('close')
+  await trigger(sel('.lab-case summary').nth(1))
+  const content=await sel('.lab-case[open]').innerText()
+  assert.ok(content.includes(lessonFor(0,1).scenes[1].response))
+  assert.ok(Math.abs(await sel('.lab-head').evaluate(el=>el.getBoundingClientRect().top))<2)
+  await face(0)
+  assert.ok((await sel('.lab-case[open]').innerText()).includes(lessonFor(0,0).scenes[1].response))
+  assert.equal(await sel('.lab-scene[open]').count(),1)
   for(let t=0;t<4;t++){
-    await tap('topic:'+t)
-    for(let x=0;x<11;x++){
-      await sel('select').selectOption(String(x))
-      assert.equal(await sel('.note p').textContent(),reading(cards[0],t,x).result+'。')
-      assert.equal(await sel('.chain li').count(),5)
-      assert.ok((await sel('.chain').textContent()).includes(cards[0].visual))
-      await fits()
+    await tapLab('compare',t)
+    assert.ok((await sel('.lab-contrast').innerText()).includes(lessonFor(0,0).scenes[t].answers[1]))
+  }
+  await trigger(query.locator('summary').first())
+  await trigger(query.locator('summary').last())
+  for(let side=0;side<2;side++){
+    await face(side)
+    const lesson=lessonFor(0,side)
+    for(let t=0;t<4;t++){
+      await tapLab('query',t)
+      for(let x=0;x<11;x++){
+        await sel('select').selectOption(String(x))
+        assert.equal(await sel('.lab-advanced .note p').textContent(),lookup(lesson,t,x).result+'。')
+        assert.equal(await sel('.chain li').count(),5)
+        assert.ok((await sel('.chain').textContent()).includes(side?lesson.evidence:cards[0].visual))
+        await fits()
+      }
     }
   }
+  assert.deepEqual(await state(),before)
   await snap('lab')
   await tap('step')
   assert.equal(await sel('.twins img').count(),2)
@@ -55,7 +94,7 @@ try {
   assert.match(await sel('h2').textContent(),/星币国王/)
   await tap('similar');await tap('step');await snap('combo')
   await tap('step')
-  console.log('PASS: flip, zoom, 4 reversals, 44 live position reads, pair selection & combination')
+  console.log('PASS: flip, zoom, 4 reversals, 88 live position reads, pair selection & combination')
   async function respond(i,t,correct){
     const q=question(i,t)
     const txt=q.opts[correct?0:1].text

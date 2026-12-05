@@ -1,4 +1,4 @@
-import {cards,combination,groups,suit,img,topics,reversals,positions,reading,localDay,dateLabel,weekCards,schedule,ready,complete,finish,review,dueCards,question} from './engine.js'
+import {cards,combination,groups,suit,img,topics,reversals,localDay,dateLabel,weekCards,schedule,ready,complete,finish,review,dueCards,question} from './engine.js'
 import icon from './icons.js'
 import {sky} from './sky.js'
 
@@ -35,14 +35,14 @@ const tag=(s,cl='')=>`<span class="tag ${cl}">${s}</span>`
 const art=sky()
 let id=today().pair.find(i=>!complete(db.items[i]))??today().pair[0]??(today().mode==='复习'?due()[0]:undefined)??weekCards(today().week)[0]
 let tab=today().mode==='考核'?4:['复习','巩固'].includes(today().mode)?5:0
-let topic=0,pos=0,other=near(id),combo=false,flipped=false,rev=-1,seen=new Set(),labOpen=false,compareRead=false
+let topic=0,other=near(id),combo=false,flipped=false,rev=-1,seen=new Set(),labState={},compareRead=false
 let deckTarget='',quiz=null,reviewing=null,calWeek=today().week
 const dialog=$('dialog')
 function btn(act,body,cls='',extra=''){
   return `<button type="button" data-act="${act}" class="${cls}" ${extra}>${body}</button>`
 }
 function selectCard(i,target=0){
-  id=i;other=near(i);flipped=false;rev=-1;seen.clear();labOpen=false;combo=false;compareRead=false
+  id=i;other=near(i);flipped=false;rev=-1;seen.clear();labState={};combo=false;compareRead=false
   tab=target;calWeek=Math.floor(i/10);render(true)
 }
 function selectTab(n){
@@ -62,7 +62,8 @@ function render(top=false){
     btn('tab:0',icon('ArrowLeft',16)+'继续学习','back'))
   $('nav').innerHTML=list(tabs,(name,n)=>btn('tab:'+n,icon(symbols[n],19)+'<span>'+name+'</span><small>'+short[n]+'</small>',tab===n?'active':'',`aria-label="${name}" aria-pressed="${tab===n}"`))
   const c=cards[id]
-  $('#content').innerHTML=tab<4?`<div class="lesson ${tab===3?'dual':''}">${stage(c)}<section class="copy">${[memory,upright,lab,compare][tab](c)}</section></div>`:tab===4?exam():progress()
+  if(tab===2)showLab()
+  else $('#content').innerHTML=tab<4?`<div class="lesson ${tab===3?'dual':''}">${stage(c)}<section class="copy">${[memory,upright,null,compare][tab](c)}</section></div>`:tab===4?exam():progress()
   if(top)window.scrollTo(0,0)
 }
 function stage(c) {
@@ -96,13 +97,20 @@ function upright(c){
     <div class="note"><b>${['动力还不够','动力用过了头','有意愿，难行动','力量转向内在'][rev]}</b><p>${c.rev[rev]}。</p></div><p class="muted">对照正位 · ${c.link}。</p>`)+
     next(rev<0?'查看逆位':reversals.some((_,i)=>!seen.has(i))?'继续理解「'+labels[reversals.findIndex((_,i)=>!seen.has(i))+1]+'」':'进入场景实验室')
 }
-function lab(c){
-  const r=reading(c,topic,pos)
-  return head(c)+`<div class="switch four topics">${list(topics,(s,i)=>btn('topic:'+i,icon(['Heart','BriefcaseBusiness','Coins','Sun'][i],16)+s,i===topic?'on':''))}</div>
-  <label class="position">牌阵位置<select aria-label="牌阵位置">${list(positions,(s,p)=>`<option value="${p}" ${p===pos?'selected':''}>${s}</option>`)}</select>${icon('ChevronDown',16)}</label>
-  <div class="note"><b>${r.question}</b><p>${r.result}。</p></div>
-  <details id="reason" ${labOpen?'open':''}><summary>${icon('Orbit',18)}查看完整推导${icon('ChevronDown',16)}</summary>
-  <ol class="chain">${list(r.steps,([s,d],i)=>`<li><b>${s}</b><p>${i===3?r.rule:i===2&&r.result.includes(c.scenes[topic][1])?c.scenes[topic][0]:d}。</p></li>`)}</ol></details>`+next(labOpen?'继续牌意对比':'展开推导过程')
+async function showLab(){
+  const root=document.createElement('div')
+  root.className='lab'
+  root.setAttribute('aria-label','场景实验室')
+  root.setAttribute('aria-busy','true')
+  root.innerHTML='<p class="muted" role="status">正在载入场景推导…</p>'
+  $('#content').replaceChildren(root)
+  try{
+    const {mountLab}=await import('./lab.js')
+    if(root.isConnected)mountLab(root,id,art,labState,next)
+  }catch(error){
+    console.error(error)
+    root.innerHTML='<p role="alert">场景资料未能载入，请刷新页面重试。</p>'
+  }finally{root.removeAttribute('aria-busy')}
 }
 function compare(c){
   const d=cards[other],standard=other===near(id)
@@ -216,7 +224,7 @@ function openDeck(target,group){
 }
 function zoom(n){
   dialog.className='full'
-  dialog.innerHTML=`<span id="dialog-title" hidden>${cards[n].name}大图</span>${btn('close',icon('X'),'square','aria-label="关闭"')}<img src="${img(n)}" alt="${cards[n].name}" class="${tab===1&&rev>=0?'rotate':''}">`
+  dialog.innerHTML=`<span id="dialog-title" hidden>${cards[n].name}大图</span>${btn('close',icon('X'),'square','aria-label="关闭"')}<img src="${img(n)}" alt="${cards[n].name}" class="${(tab===1&&rev>=0)||(tab===2&&labState.side)?'rotate':''}">`
   dialog.showModal()
 }
 function flip(){
@@ -233,7 +241,12 @@ function step(){
     if(missing!==-1){setRev(missing);return}
     if(rev<0){setRev(0);return}
   }
-  if(tab===2&&!labOpen){$('#reason').open=true;$('#reason').scrollIntoView({block:'nearest'});return}
+  if(tab===2&&!labState.read){
+    const first=$('.lab-scene')
+    first.open=true
+    first.scrollIntoView({block:'center'})
+    return
+  }
   if(tab===3){
     if(!combo){compareRead=true;combo=true;render();return}
     if(!compareRead){combo=false;compareRead=true;render();return}
@@ -305,13 +318,4 @@ document.addEventListener('click',e=>{
     }break
   }
 })
-document.addEventListener('change',e=>{
-  if(e.target.matches('.position select')){pos=Number(e.target.value);render()}
-})
-document.addEventListener('toggle',e=>{
-  if(e.target.id==='reason'&&e.target.isConnected){
-    labOpen=e.target.open
-    $('.next').innerHTML=(labOpen?'继续牌意对比':'展开推导过程')+icon('ArrowRight',18)
-  }
-},true)
 render()
