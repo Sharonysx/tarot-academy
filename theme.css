@@ -1,0 +1,47 @@
+/* 中文报告风 · v2.0.0 */
+:root {
+  --vs-color-mist: #748E9F;
+  --vs-color-clay: #C39788;
+  --vs-color-mauve: #9989A6;
+  --vs-color-sage: #899781;
+  --vs-color-gain: #246447;
+  --vs-color-gain-fill: #C1DEC9;
+  --vs-color-loss: #933E41;
+  --vs-color-loss-fill: #F1CDCA;
+
+  --vs-color-paper: #EFF4F8;
+  --vs-color-surface: #FFFFFF;
+  --vs-color-ink: #233849;
+  --vs-color-muted: #526B7E;
+  --vs-color-line: #C4D3DE;
+  --vs-color-neutral: #90AABD;
+  --vs-color-accent: #436D88;
+  --vs-color-tint: #DBE7EF;
+  --vs-font-sans: "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+  --vs-text-caption: 12px;
+  --vs-text-label: 14px;
+  --vs-text-body: 16px;
+  --vs-text-section: 24px;
+  --vs-text-title: 32px;
+  --vs-text-display: 48px;
+  --vs-weight-regular: 400;
+  --vs-weight-medium: 500;
+  --vs-weight-strong: 600;
+  --vs-leading-tight: 1.2;
+  --vs-leading-body: 1.65;
+  --vs-space-1: 4px;
+  --vs-space-2: 8px;
+  --vs-space-3: 12px;
+  --vs-space-4: 16px;
+  --vs-space-6: 24px;
+  --vs-space-8: 32px;
+  --vs-space-12: 48px;
+  --vs-space-16: 64px;
+  --vs-stroke-hair: 1px;
+  --vs-stroke-main: 2px;
+  --vs-radius-small: 4px;
+  --vs-radius-panel: 8px;
+  --vs-measure: 960px;
+}
+thead th { background: var(--vs-color-tint); color: var(--vs-color-ink); }
+thead th[colspan], thead th[rowspan] { background: var(--vs-color-line); }
